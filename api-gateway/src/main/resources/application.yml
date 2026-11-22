@@ -1,0 +1,48 @@
+
+spring:
+  application:
+    name: api-gateway
+
+  cloud:
+    gateway:
+      server:
+        webflux:
+          discovery:
+            locator:
+              enabled: false
+
+          routes:
+            - id: customer-service
+              uri: lb://customer-service
+              predicates:
+                - Path=/api/customers/**
+
+            - id: plan-service
+              uri: lb://plan-service
+              predicates:
+                - Path=/api/plans/**
+
+            - id: subscription-service
+              uri: lb://subscription-service
+              predicates:
+                - Path=/api/subscriptions/**
+            - id: usage-service
+              uri: lb://usage-service
+              predicates:
+                - Path=/api/usages/**
+            - id: billing-service
+              uri: lb://billing-service
+              predicates:
+                - Path=/api/bills/**
+            - id: invoice-service
+              uri: lb://invoice-service
+              predicates:
+                - Path=/api/invoices/**
+
+server:
+  port: 8085
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
