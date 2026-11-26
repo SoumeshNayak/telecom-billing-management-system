@@ -5,12 +5,16 @@ import com.telecom.billing.client.SubscriptionClient;
 import com.telecom.billing.dto.PlanResponse;
 import com.telecom.billing.dto.SubscriptionResponse;
 import com.telecom.billing.entity.Bill;
+import com.telecom.billing.entity.IdempotencyRecord;
 import com.telecom.billing.entity.UsageSummary;
 import com.telecom.billing.exception.BillNotFoundException;
+import com.telecom.billing.exception.IdempotencyConflictException;
 import com.telecom.billing.repository.BillRepository;
+import com.telecom.billing.repository.IdempotencyRepository;
 import com.telecom.billing.repository.UsageSummaryRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -18,6 +22,7 @@ import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
 import java.util.List;
+import java.util.Optional;
 
 @Service
 public class BillService {
@@ -38,18 +43,57 @@ public class BillService {
     @Value("${billing.tax.gst-percentage}")
     private BigDecimal gstPercentage;
 
+    private final IdempotencyRepository idempotencyRepository;
+    private final IdempotencyService idempotencyService;
+
     public BillService(
             BillRepository billRepository,
             UsageSummaryRepository usageSummaryRepository,
             SubscriptionClient subscriptionClient,
-            PlanClient planClient) {
+            PlanClient planClient,
+            IdempotencyRepository idempotencyRepository,
+            IdempotencyService idempotencyService) {
 
         this.billRepository = billRepository;
         this.usageSummaryRepository = usageSummaryRepository;
         this.subscriptionClient = subscriptionClient;
         this.planClient = planClient;
+        this.idempotencyRepository = idempotencyRepository;
+        this.idempotencyService = idempotencyService;
     }
-    public Bill generateBill(Long subscriptionId,String billingMonth){
+    @Transactional
+    public Bill generateBill(Long subscriptionId, String billingMonth, String idempotencyKey){
+        String requestHash = idempotencyService.generateRequestHash(
+                subscriptionId,
+                billingMonth
+        );
+        if (idempotencyKey == null
+                || idempotencyKey.isBlank()
+                || idempotencyKey.length() > 100) {
+            throw new IllegalArgumentException(
+                    "Idempotency-Key must contain between 1 and 100 characters"
+            );
+        }
+        Optional<IdempotencyRecord> existingRecord =
+                idempotencyRepository.findByIdempotencyKey(idempotencyKey);
+        if(existingRecord.isPresent()){
+            IdempotencyRecord record = existingRecord.get();
+            if (!record.getRequestHash().equals(requestHash)) {
+                throw new IdempotencyConflictException(
+                        "The same Idempotency-Key cannot be used for a different request."
+                );
+            }
+            if ("COMPLETED".equals(record.getStatus())) {
+                return billRepository.findById(record.getBillId())
+                        .orElseThrow(() -> new IllegalStateException(
+                                "Bill associated with idempotency key was not found"
+                        ));
+            }
+            throw new IdempotencyConflictException(
+                    "This request is still being processed. Please retry shortly."
+            );
+        }
+
         try {
             YearMonth.parse(billingMonth);
         } catch (DateTimeParseException ex) {
@@ -57,6 +101,7 @@ public class BillService {
                     "Invalid billing month. Expected format: yyyy-MM"
             );
         }
+
         SubscriptionResponse subscription =
                 subscriptionClient.getSubscriptionById(subscriptionId);
         //  Validate subscription status
@@ -78,7 +123,14 @@ public class BillService {
                 );
 
         if (existingBill.isPresent()) {
-            return existingBill.get();
+            Bill bill = existingBill.get();
+
+            saveCompletedIdempotencyRecord(
+                    idempotencyKey,
+                    requestHash,
+                    bill.getId()
+            );
+            return bill;
         }
         //Fetch monthly usage summary
         UsageSummary usageSummary=
@@ -154,9 +206,37 @@ public class BillService {
             bill.setTotalAmount(totalAmount);
             bill.setStatus("GENERATED");
             bill.setCreatedAt(LocalDateTime.now());
-            return billRepository.save(bill);
+
+            Bill savedBill = billRepository.save(bill);
+
+            saveCompletedIdempotencyRecord(
+                    idempotencyKey,
+                    requestHash,
+                    savedBill.getId()
+            );
+
+            return savedBill;
 
         }
+
+
+    private void saveCompletedIdempotencyRecord(
+            String idempotencyKey,
+            String requestHash,
+            Long billId
+    ) {
+        IdempotencyRecord record = new IdempotencyRecord();
+
+        record.setIdempotencyKey(idempotencyKey);
+        record.setRequestHash(requestHash);
+        record.setStatus("COMPLETED");
+        record.setBillId(billId);
+        record.setCreatedAt(LocalDateTime.now());
+        record.setCompletedAt(LocalDateTime.now());
+
+        idempotencyRepository.save(record);
+    }
+
     public Bill getBillById(Long id) {
         return billRepository.findById(id)
                 .orElseThrow(() ->

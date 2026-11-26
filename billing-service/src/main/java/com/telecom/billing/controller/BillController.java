@@ -19,9 +19,10 @@ public class BillController {
     @PostMapping("/generate/{subscriptionId}")
     public Bill generateBill(
             @PathVariable Long subscriptionId,
-            @RequestParam String billingMonth) {
+            @RequestParam String billingMonth,
+            @RequestHeader("Idempotency-Key") String idempotencyKey) {
 
-        return billService.generateBill(subscriptionId, billingMonth);
+        return billService.generateBill(subscriptionId, billingMonth,idempotencyKey);
     }
     @GetMapping("/{id}")
     public Bill getBillById(@PathVariable Long id) {
@@ -33,4 +34,5 @@ public class BillController {
 
         return billService.getBillsByCustomerId(customerId);
     }
+
 }
