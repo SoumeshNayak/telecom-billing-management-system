@@ -1,6 +1,8 @@
 package com.telecom.billing.serice;
 
 import com.telecom.billing.client.PlanClient;
+import com.telecom.billing.client.ResilientPlanClient;
+import com.telecom.billing.client.ResilientSubscriptionClient;
 import com.telecom.billing.client.SubscriptionClient;
 import com.telecom.billing.dto.PlanResponse;
 import com.telecom.billing.dto.SubscriptionResponse;
@@ -29,8 +31,8 @@ public class BillService {
 
     private final BillRepository billRepository;
     private final UsageSummaryRepository usageSummaryRepository;
-    private final SubscriptionClient subscriptionClient;
-    private final PlanClient planClient;
+    private final ResilientSubscriptionClient resilientSubscriptionClient;
+    private final ResilientPlanClient resilientPlanClient;
 
     @Value("${billing.rates.extra-data-per-gb}")
     private BigDecimal extraDataRate;
@@ -49,15 +51,15 @@ public class BillService {
     public BillService(
             BillRepository billRepository,
             UsageSummaryRepository usageSummaryRepository,
-            SubscriptionClient subscriptionClient,
-            PlanClient planClient,
+            ResilientSubscriptionClient resilientSubscriptionClient,
+            ResilientPlanClient resilientPlanClient,
             IdempotencyRepository idempotencyRepository,
             IdempotencyService idempotencyService) {
 
         this.billRepository = billRepository;
         this.usageSummaryRepository = usageSummaryRepository;
-        this.subscriptionClient = subscriptionClient;
-        this.planClient = planClient;
+        this.resilientSubscriptionClient = resilientSubscriptionClient;
+        this.resilientPlanClient = resilientPlanClient;
         this.idempotencyRepository = idempotencyRepository;
         this.idempotencyService = idempotencyService;
     }
@@ -103,13 +105,12 @@ public class BillService {
         }
 
         SubscriptionResponse subscription =
-                subscriptionClient.getSubscriptionById(subscriptionId);
+                resilientSubscriptionClient.getSubscriptionById(subscriptionId);
         //  Validate subscription status
         if (!"ACTIVE".equalsIgnoreCase(subscription.status())) {
             throw new RuntimeException("Subscription is not active");
         }
-        PlanResponse plan =
-                planClient.getPlanById(subscription.planId());
+        PlanResponse plan = resilientPlanClient.getPlanById(subscription.planId());
         //  Validate plan status
         if (!"ACTIVE".equalsIgnoreCase(plan.status())) {
             throw new RuntimeException("Plan is not active");

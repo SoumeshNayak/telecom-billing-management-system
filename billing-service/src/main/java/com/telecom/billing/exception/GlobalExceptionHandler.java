@@ -43,5 +43,21 @@ public class GlobalExceptionHandler {
                 .status(HttpStatus.CONFLICT)
                 .body("A conflicting request was detected. Please retry using the same Idempotency-Key.");
     }
+    @ExceptionHandler(PlanServiceUnavailableException.class)
+    public ResponseEntity<String> handlePlanServiceUnavailable(
+            PlanServiceUnavailableException ex) {
+
+        return ResponseEntity
+                .status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(ex.getMessage());
+    }
+    @ExceptionHandler(SubscriptionServiceUnavailableException.class)
+    public ResponseEntity<String> handleSubscriptionServiceUnavailable(
+            SubscriptionServiceUnavailableException ex) {
+
+        return ResponseEntity
+                .status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(ex.getMessage());
+    }
 
 }
