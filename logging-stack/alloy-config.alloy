@@ -1,0 +1,22 @@
+
+local.file_match "telecom_logs" {
+  path_targets = [
+    {
+      "__path__" = "/var/log/telecom/*.log",
+      "job" = "telecom",
+    },
+  ]
+
+  sync_period = "10s"
+}
+
+loki.source.file "telecom_logs" {
+  targets    = local.file_match.telecom_logs.targets
+  forward_to = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}
