@@ -51,14 +51,13 @@ The application follows a microservices architecture, with independent services 
 - Monthly usage aggregation
 - Bill generation with excess usage charges and tax
 - Invoice generation and PDF download
+- Added API Idopotency
 
 ## Project Status
 
 Core microservices and billing workflows have been implemented and tested locally.
 
 Upcoming improvements:
-- API idempotency
-- Circuit breaker and resilience
 - CI/CD using GitHub Actions
 - Docker and Kubernetes deployment
 - AWS deployment
